@@ -57,10 +57,13 @@ const CaddieMemory = (() => {
   const next=clone(store);next.history.unshift(saved);next.active=null;return next;
  }
  function cancel(store){if(!store.active)throw Error('No active round to cancel.');const next=clone(store);next.active=null;return next;}
+ function exportBackup(store){
+  return JSON.stringify({format:'caddie-pwa-backup-v1',memory:validate(store)});
+ }
  function event(record,time=new Date().toISOString()){
   const scored=record.config.holes.filter(h=>record.results[h.n]?.score!==undefined),s=R.stats(scored,record.results);
   return {roundId:record.id,hole:record.activeHole,timestamp:time,order:record.events.length+1,score:s.score,relative:s.relative,holesCompleted:s.played};
  }
- return {clone,empty,courseRound,create,validate,migrate,trackCompletion,complete,cancel,event};
+ return {clone,empty,courseRound,create,validate,migrate,trackCompletion,complete,cancel,event,exportBackup};
 })();
 if(typeof module!=='undefined')module.exports=CaddieMemory;
