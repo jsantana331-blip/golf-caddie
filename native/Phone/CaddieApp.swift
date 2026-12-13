@@ -87,6 +87,15 @@ struct PilotView: View {
         NavigationStack {
             Form {
                 if let round = model.store.active {
+                    if !restricted, let prior = model.store.priorPractice(for: round), let plan = prior.practicePlan {
+                        Section("Practice focus from last round") {
+                            Text(plan.title).accessibilityIdentifier("next-round-practice-focus")
+                            if let attempt = prior.practiceAttempt {
+                                Text("Last drill: \(attempt.successes)/\(plan.repetitions) successes")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                     if let viewedHole, let hole = round.config.holes.first(where: { $0.n == viewedHole }) {
                         play(round, hole: hole)
                         advice
@@ -94,15 +103,6 @@ struct PilotView: View {
                         Section("In progress") {
                             LabeledContent(round.config.course, value: "\(round.config.tee) tees")
                             Button("Resume Hole \(round.activeHole)") { viewHole(round.activeHole) }
-                        }
-                    }
-                    if !restricted, let prior = model.store.priorPractice(for: round), let plan = prior.practicePlan {
-                        Section("Practice focus from last round") {
-                            Text(plan.title)
-                            if let attempt = prior.practiceAttempt {
-                                Text("Last drill: \(attempt.successes)/\(plan.repetitions) successes")
-                                    .foregroundStyle(.secondary)
-                            }
                         }
                     }
                 } else {

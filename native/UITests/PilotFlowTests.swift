@@ -38,8 +38,9 @@ final class PilotFlowTests: XCTestCase {
         reveal(app.staticTexts["Partial round"], in: app)
 
         startRound(in: app)
-        reveal(app.staticTexts["Practice focus from last round"], in: app)
-        reveal(app.staticTexts["Improve first-putt distance control"], in: app)
+        let focus = app.staticTexts["next-round-practice-focus"]
+        reveal(focus, in: app)
+        XCTAssertEqual(focus.label, "Improve first-putt distance control")
     }
 
     private func startRound(in app: XCUIApplication) {

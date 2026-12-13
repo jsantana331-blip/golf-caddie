@@ -20,7 +20,7 @@ node --test tests/scorecard-backup-browser.test.cjs
 swift test --package-path native
 ```
 
-The Apple UI and device builds are separate from SwiftPM tests. Xcode/watch embedding and audio APIs require a Mac and device verification.
+The Native pilot GitHub workflow runs the Swift and export checks, builds the unsigned simulator bundle, and exercises score entry, resume, simulated text advice, and practice in the iPhone simulator. To try the paired simulator transport separately on a Mac with matching iOS and watchOS runtimes, build the Caddie scheme to `native/DerivedData`, then run `bash paired-simulator-test.sh` from this directory. The script creates an isolated simulated pair and checks for a phone clarification from the Watch app. Use signed physical devices for real dictation, radio recovery, lock-state behavior and audible timing.
 
 ## Transfer a scorecard
 

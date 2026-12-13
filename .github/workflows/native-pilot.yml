@@ -54,6 +54,7 @@ jobs:
                     for device in devices if device["name"].startswith("iPhone")]
           print(phones[-1]["udid"])
           ')"
+          trap 'xcrun simctl shutdown "$device_id" >/dev/null 2>&1 || true' EXIT
           xcodebuild -project Caddie.xcodeproj -scheme Caddie -configuration Debug \
             -destination "platform=iOS Simulator,id=$device_id" -derivedDataPath DerivedData \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/PilotFlow.xcresult" \
