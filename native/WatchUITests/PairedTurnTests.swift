@@ -7,6 +7,10 @@ final class PairedTurnTests: XCTestCase {
         watch.launch()
         XCTAssertTrue(watch.staticTexts["iPhone reachable"].waitForExistence(timeout: 30))
         watch.buttons["Which club?"].tap()
-        XCTAssertTrue(watch.staticTexts["Open the active hole on iPhone and confirm the shot."].waitForExistence(timeout: 15))
+        let response = watch.staticTexts["shot-reply"]
+        guard response.waitForExistence(timeout: 15) else {
+            return XCTFail("Expected a response or connection state. \(watch.debugDescription)")
+        }
+        XCTAssertEqual(response.label, "Open the active hole on iPhone and confirm the shot.")
     }
 }

@@ -128,14 +128,16 @@ struct WatchCaddie: App {
                 if turn.capability == .restricted {
                     Text("Live advice is off in restricted play.")
                 } else {
+                    if !turn.reply.isEmpty {
+                        Text(turn.reply).accessibilityIdentifier("shot-reply")
+                    }
+                    if !turn.diagnostic.isEmpty { Text(turn.diagnostic).foregroundStyle(.secondary) }
                     Button("Which club?") { turn.send("What club should I hit?") }
                         .disabled(turn.waiting)
                     TextField("Dictate or type", text: $question)
                     Button(turn.waiting ? "Waiting for iPhone…" : "Ask / Retry") { turn.send(question) }
                         .disabled(turn.waiting || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Button("Cancel audio") { turn.cancel() }
-                    if !turn.reply.isEmpty { Text(turn.reply) }
-                    if !turn.diagnostic.isEmpty { Text(turn.diagnostic).foregroundStyle(.secondary) }
                 }
             }.onDisappear { turn.cancel() }
         }
