@@ -106,18 +106,48 @@ function bindPlayPresentation(){
 function exitHome(){if(saveMemory())showLibrary()}
 function showLibrary(){
  screenMode='library';preview=false;historical=false;
+ const library=[...courses,...CaddieMemory.personalCourses(memory)];
  shell(`<header class="clubhouse-welcome"><div class="brand"><span class="brand-mark" aria-hidden="true">C</span><span>Caddie</span></div><h1>Where are we playing?</h1></header>
  ${memory.active?`<section class="resume-section" aria-label="Active round">${activeRoundDetails()}<button id="resume-round" class="primary library-resume">Resume Round ${icon('right')}</button></section>`:''}
- <section aria-labelledby="course-library-title"><h2 id="course-library-title" class="library-heading">Course Library</h2><div class="library-list">${courses.map(c=>{
+ <section aria-labelledby="course-library-title"><h2 id="course-library-title" class="library-heading">Course Library</h2>${library.length>2?'<input id="course-search" type="search" aria-label="Search courses" placeholder="Search courses">':''}<div class="library-list">${library.map(c=>{
   const t=c.tees.find(t=>t.id===memory.preferences.tees[c.id])||c.tees[0];
   return `<button class="course-choice library-course" data-course="${esc(c.id)}"><span class="course-emblem">${icon('play')}</span><span class="course-description"><strong>${esc(c.course)}</strong><span>${esc(c.location)}</span><small>${esc(t.name)} · ${t.totalYards.toLocaleString()} yd · ${esc(t.rating??'Unknown')} / ${esc(t.slope??'Unknown')}</small></span>${icon('right')}</button>`;
- }).join('')}</div></section>`);
+ }).join('')}</div><p id="no-courses" hidden>No matching courses.</p><button class="secondary" id="add-course">Add a course</button></section>`);
  document.querySelector('#resume-round')?.addEventListener('click',resumeRound);
- document.querySelectorAll('[data-course]').forEach(b=>b.onclick=()=>showTees(courses.find(c=>c.id===b.dataset.course)));
+ const choices=[...document.querySelectorAll('[data-course]')];
+ choices.forEach(b=>b.onclick=()=>showTees(library.find(c=>c.id===b.dataset.course)));
+ document.querySelector('#add-course').onclick=()=>showPersonalCard();
+ document.querySelector('#course-search')?.addEventListener('input',e=>{
+  const query=e.target.value.trim().toLowerCase();
+  choices.forEach((b,i)=>{b.hidden=!library[i].course.toLowerCase().includes(query)});
+  document.querySelector('#no-courses').hidden=choices.some(b=>!b.hidden);
+ });
 
+}
+function showPersonalCard(course){
+ screenMode='course-entry';
+ const row=(n)=>`<div class="card-hole"><b>${n}</b><input aria-label="Hole ${n} par" name="par${n}" type="number" inputmode="numeric" min="3" max="6" required><input aria-label="Hole ${n} yards" name="yards${n}" type="number" inputmode="numeric" min="1" max="999" required></div>`;
+ const nine=(start)=>`<fieldset><legend>${start===1?'Front':'Back'} nine</legend><div class="card-hole" aria-hidden="true"><span>Hole</span><span>Par</span><span>Yards</span></div>${Array.from({length:9},(_,i)=>row(start+i)).join('')}</fieldset>`;
+ shell(`${libraryLink()}<h1>${course?'Add a tee':'Add a course'}</h1><p>Copy the par and yardage for one tee from your 18-hole scorecard. It will be saved on this device.</p><form id="personal-card"><label>Course name<input name="courseName" maxlength="80" value="${esc(course?.course??'')}" ${course?'readonly':''} required></label><label>Tee name<input name="teeName" maxlength="40" required></label>${nine(1)}${nine(10)}<p role="alert" id="card-error"></p><button class="primary" type="submit">Save tee to library</button></form>`);
+ document.querySelector('#library').onclick=showLibrary;
+ document.querySelector('#personal-card').onsubmit=e=>{
+  e.preventDefault();
+  const data=new FormData(e.currentTarget);
+  const holes=Array.from({length:18},(_,i)=>[Number(data.get('par'+(i+1))),Number(data.get('yards'+(i+1)))]);
+  try{
+   const result=CaddieMemory.addPersonalTee(memory,{courseId:course?.id,courseName:data.get('courseName'),teeName:data.get('teeName'),holes});
+   if(!saveMemory(result.store))throw Error(saveError);
+   showTees(CaddieMemory.personalCourses(memory).find(c=>c.id===result.courseId));
+  }catch(error){document.querySelector('#card-error').textContent=error.message}
+ };
 }
 function showTees(course){
  screenMode='tees';shell(`${libraryLink()}<div class="eyebrow">SELECT TEE</div><h1>${esc(course.course)}</h1><p class="intro">Choose the tee for this round.</p><div class="library-list">${course.tees.map(t=>`<button class="course-choice" data-tee="${esc(t.id)}" ${t.playable===false?'disabled':''}><strong>${esc(t.name)}${memory.preferences.tees[course.id]===t.id?' · Last played':''}</strong><span>${t.totalYards.toLocaleString()} yd · ${t.ratings?.length?t.ratings.map(r=>esc(r.basis)+' '+r.rating+' / '+r.slope).join(' · '):'Rating '+esc(t.rating??'Unknown')+' · Slope '+esc(t.slope??'Unknown')}</span>${t.playable===false?`<span class="tee-warning">${esc(t.unavailableReason)}</span>`:''}</button>`).join('')}</div>`);
+ if(course.id.startsWith('personal-')){
+  const add=document.createElement('button');
+  add.className='secondary';add.textContent='Add another tee';add.onclick=()=>showPersonalCard(course);
+  document.querySelector('.library-list').after(add);
+ }
  document.querySelector('#library').onclick=showLibrary;
  document.querySelectorAll('[data-tee]').forEach(b=>b.onclick=()=>{
   if(course.tees.find(t=>t.id===b.dataset.tee)?.playable===false)return;
@@ -202,7 +232,7 @@ function roundToolbar(h,activeHole=state.activeHole){
  return historical?'':`<div class="round-toolbar"><span class="active-context">${h?esc(holeContext(h,activeHole)):'Playing Hole '+activeHole}</span><button id="open-summary" class="text-control summary-control">${icon('rounds')}<span>Summary</span></button><button id="round-menu" class="text-control round-menu-control" aria-label="Round menu" aria-haspopup="dialog">${icon('more')}</button></div>`;
 }
 function holePanel(h,page,activeHole=state.activeHole){
- const holes=`<nav class="hole-nav" aria-label="Hole navigation"><h1><button id="jump" class="hole-picker-trigger" data-page="${page}" aria-keyshortcuts="ArrowLeft ArrowRight" aria-haspopup="dialog" aria-label="Choose hole, viewing Hole ${h.n}">Hole ${h.n}${icon('grid')}</button></h1><div class="hole-distance"><b>${h.yards}<small> yd</small></b><span>Par ${h.par} · HCP ${h.hcp}</span></div></nav>`;
+ const holes=`<nav class="hole-nav" aria-label="Hole navigation"><h1><button id="jump" class="hole-picker-trigger" data-page="${page}" aria-keyshortcuts="ArrowLeft ArrowRight" aria-haspopup="dialog" aria-label="Choose hole, viewing Hole ${h.n}">Hole ${h.n}${icon('grid')}</button></h1><div class="hole-distance"><b>${h.yards}<small> yd</small></b><span>Par ${h.par}${h.hcp?' · HCP '+h.hcp:''}</span></div></nav>`;
  return `<header class="play-header">${roundToolbar(h,activeHole)}${holes}${roundPulse(state)}</header><p id="storage-warning" class="storage-warning" role="status" hidden></p>${holeBrief(h,activeHole)}`;
 }
 function render(){const ps=pages(),p=ps[idx];let body='';
