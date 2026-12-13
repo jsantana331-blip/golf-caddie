@@ -1,4 +1,5 @@
 import AVFoundation
+import OSLog
 import SwiftUI
 import WatchConnectivity
 
@@ -14,6 +15,7 @@ final class WatchTurn: NSObject, ObservableObject, WCSessionDelegate, AVSpeechSy
     private var timeout: Task<Void, Never>?
     private var sentAt: ContinuousClock.Instant?
     private var speechID: ObjectIdentifier?
+    private nonisolated static let connectivityLog = Logger(subsystem: "com.caddie.pilot.connectivity", category: "watch")
 
     override init() {
         super.init()
@@ -34,6 +36,7 @@ final class WatchTurn: NSObject, ObservableObject, WCSessionDelegate, AVSpeechSy
         let id = UUID()
         requestID = id
         sentAt = .now
+        Self.connectivityLog.notice("Sent paired request")
         waiting = true
         reply = ""
         timeout = Task { [weak self] in
@@ -41,9 +44,11 @@ final class WatchTurn: NSObject, ObservableObject, WCSessionDelegate, AVSpeechSy
             self?.finish(id, text: "No reply. Open Caddie on iPhone and retry.", speak: false)
         }
         WCSession.default.sendMessage(["question": String(question.prefix(280))], replyHandler: { data in
+            Self.connectivityLog.notice("Received paired reply")
             let text = data["reply"] as? String ?? "No reply. Try again."
             Task { @MainActor in self.finish(id, text: text, speak: true) }
-        }, errorHandler: { _ in
+        }, errorHandler: { error in
+            Self.connectivityLog.notice("Paired request failed with code \((error as NSError).code)")
             Task { @MainActor in self.finish(id, text: "Connection lost. Open Caddie on iPhone and retry.", speak: false) }
         })
     }
@@ -79,6 +84,7 @@ final class WatchTurn: NSObject, ObservableObject, WCSessionDelegate, AVSpeechSy
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         let current = session.isReachable
+        Self.connectivityLog.notice("iPhone reachability \(current)")
         Task { @MainActor in self.reachable = current }
     }
 

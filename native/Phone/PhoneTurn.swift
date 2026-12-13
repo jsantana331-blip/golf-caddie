@@ -1,4 +1,5 @@
 import AVFoundation
+import OSLog
 import Speech
 import SwiftUI
 import WatchConnectivity
@@ -21,6 +22,7 @@ final class PhoneTurn: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, 
     private var speechID: ObjectIdentifier?
     private var hasTap = false
     private var capability: PlayCapability = .restricted
+    private nonisolated static let connectivityLog = Logger(subsystem: "com.caddie.pilot.connectivity", category: "phone")
 
     override init() {
         super.init()
@@ -190,13 +192,19 @@ final class PhoneTurn: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, 
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        Self.connectivityLog.notice("Session activation \(activationState.rawValue), paired \(session.isPaired), watch installed \(session.isWatchAppInstalled)")
         guard activationState == .activated else { return }
         Task { @MainActor in publishCapability(capability) }
     }
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
     nonisolated func sessionDidDeactivate(_ session: WCSession) { session.activate() }
+    nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
+        guard session.activationState == .activated else { return }
+        Task { @MainActor in publishCapability(capability) }
+    }
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
                             replyHandler: @escaping ([String: Any]) -> Void) {
+        Self.connectivityLog.notice("Received paired request")
         let question = String((message["question"] as? String ?? "").prefix(280))
         Task { @MainActor in
             guard capability.allowsLiveAdvice else {

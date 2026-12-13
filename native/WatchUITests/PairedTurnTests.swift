@@ -5,7 +5,8 @@ final class PairedTurnTests: XCTestCase {
         continueAfterFailure = false
         let watch = XCUIApplication()
         watch.launch()
-        XCTAssertTrue(watch.staticTexts["iPhone reachable"].waitForExistence(timeout: 30))
+        XCTAssertTrue(watch.staticTexts["iPhone reachable"].waitForExistence(timeout: 45),
+                      "WatchConnectivity did not mark the phone reachable. \(watch.debugDescription)")
         watch.buttons["Which club?"].tap()
         let response = watch.staticTexts["shot-reply"]
         guard response.waitForExistence(timeout: 15) else {

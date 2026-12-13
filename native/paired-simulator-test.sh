@@ -24,15 +24,25 @@ phone="$(xcrun simctl create 'Caddie test iPhone' 'iPhone 16' "$phone_runtime")"
 watch="$(xcrun simctl create 'Caddie test Watch' 'Apple Watch Series 10 (46mm)' "$watch_runtime")"
 
 cleanup() {
+    if [[ ${1:-0} != 0 ]]; then
+        for device in "$phone" "$watch"; do
+            xcrun simctl spawn "$device" log show --last 5m --style compact \
+                --predicate 'subsystem == "com.caddie.pilot.connectivity"' 2>/dev/null || true
+        done
+    fi
     xcrun simctl delete "$watch" "$phone" >/dev/null 2>&1 || true
 }
-trap cleanup EXIT
+trap 'cleanup "$?"' EXIT
 
 xcrun simctl pair "$watch" "$phone"
 xcrun simctl bootstatus "$phone" -b
 xcrun simctl bootstatus "$watch" -b
+xcodebuild -project Caddie.xcodeproj -scheme CaddieWatch -configuration Debug \
+  -destination "platform=watchOS Simulator,id=$watch" -derivedDataPath DerivedData \
+  CODE_SIGNING_ALLOWED=NO build-for-testing
 xcrun simctl install "$phone" DerivedData/Build/Products/Debug-iphonesimulator/Caddie.app
+xcrun simctl install "$watch" DerivedData/Build/Products/Debug-watchsimulator/CaddieWatch.app
 xcrun simctl launch "$phone" com.caddie.pilot
 xcodebuild -project Caddie.xcodeproj -scheme CaddieWatch -configuration Debug \
   -destination "platform=watchOS Simulator,id=$watch" -derivedDataPath DerivedData \
-  -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
+  -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test-without-building
