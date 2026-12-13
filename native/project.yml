@@ -43,8 +43,21 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_WKApplication: YES
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.caddie.pilot
+  CaddieUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Caddie
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.caddie.pilot.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Caddie
 schemes:
   Caddie:
     build:
       targets:
         Caddie: all
+    test:
+      targets: [CaddieUITests]

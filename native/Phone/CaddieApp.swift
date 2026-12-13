@@ -56,6 +56,8 @@ struct CaddieApp: App {
 
 @MainActor
 struct PilotView: View {
+    private enum Field: Hashable { case score, putts, penalties, yards, target, question, club, minimum, maximum }
+    @FocusState private var focusedField: Field?
     @StateObject private var model = PilotModel()
     @StateObject private var voice = PhoneTurn()
     @AppStorage("restrictedPlay") private var restricted = false
@@ -152,6 +154,13 @@ struct PilotView: View {
                 }
             }
             .navigationTitle("Caddie")
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done editing") { focusedField = nil }
+                }
+            }
             .alert("Caddie", isPresented: Binding(get: { !model.error.isEmpty },
                 set: { if !$0 { model.error = "" } })) {
                     Button("OK") { model.error = "" }
@@ -181,12 +190,12 @@ struct PilotView: View {
             Picker("Course", selection: $courseID) {
                 Text("Choose").tag("")
                 ForEach(model.courses) { Text($0.course).tag($0.id) }
-            }.onChange(of: courseID) { _, _ in teeID = "" }
+            }.accessibilityIdentifier("course-picker").onChange(of: courseID) { _, _ in teeID = "" }
             if let course {
                 Picker("Tee", selection: $teeID) {
                     Text("Choose").tag("")
                     ForEach(course.tees.filter { $0.playable != false }) { tee in Text(tee.name).tag(tee.id) }
-                }
+                }.accessibilityIdentifier("tee-picker")
             }
             Button("Start round") {
                 guard let course, let tee else { return }
@@ -203,9 +212,9 @@ struct PilotView: View {
             LabeledContent("Hole \(hole.n)", value: "Par \(hole.par) · \(hole.yards) yd")
             if let hazard = hole.verifiedHazard { Text(hazard) }
             LabeledContent("Round", value: total(round))
-            TextField("Strokes (blank if unscored)", text: $score).keyboardType(.numberPad)
-            TextField("Putts (optional)", text: $putts).keyboardType(.numberPad)
-            TextField("Penalties (optional)", text: $penalties).keyboardType(.numberPad)
+            TextField("Strokes (blank if unscored)", text: $score).keyboardType(.numberPad).focused($focusedField, equals: .score)
+            TextField("Putts (optional)", text: $putts).keyboardType(.numberPad).focused($focusedField, equals: .putts)
+            TextField("Penalties (optional)", text: $penalties).keyboardType(.numberPad).focused($focusedField, equals: .penalties)
             Button("Save score", action: saveScore)
             if let saved = round.results[hole.n] {
                 Text("Saved: \(label(saved.score)) strokes · \(label(saved.putts)) putts · \(label(saved.penalties)) penalties")
@@ -232,13 +241,14 @@ struct PilotView: View {
                 Text("Live advice is off in restricted play.")
             } else {
                 Text("Enter confirmed shot facts on iPhone before asking on either device.")
-                TextField("Required carry in yards", text: $yards).keyboardType(.numberPad)
+                TextField("Required carry in yards", text: $yards).keyboardType(.numberPad).focused($focusedField, equals: .yards)
                 Picker("Lie", selection: $lie) {
                     Text("Unknown").tag(nil as ShotLie?)
                     ForEach(ShotLie.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
-                }
-                TextField("Confirmed clear target", text: $target)
+                }.accessibilityIdentifier("lie-picker")
+                TextField("Confirmed clear target", text: $target).focused($focusedField, equals: .target)
                 TextField("Question, e.g. What club should I hit?", text: $voice.transcript)
+                    .focused($focusedField, equals: .question)
                 Button(voice.listening ? "Stop recording" : "Record question") {
                     if voice.listening { voice.stop() } else { voice.start() }
                 }.disabled(voice.requesting)
@@ -264,9 +274,9 @@ struct PilotView: View {
                         }
                 }
             }
-            TextField("Club name", text: $club)
-            TextField("Measured minimum carry", text: $carryMin).keyboardType(.numberPad)
-            TextField("Measured maximum carry", text: $carryMax).keyboardType(.numberPad)
+            TextField("Club name", text: $club).focused($focusedField, equals: .club)
+            TextField("Measured minimum carry", text: $carryMin).keyboardType(.numberPad).focused($focusedField, equals: .minimum)
+            TextField("Measured maximum carry", text: $carryMax).keyboardType(.numberPad).focused($focusedField, equals: .maximum)
             Button("Save carry range") {
                 guard let minimum = Int(carryMin), let maximum = Int(carryMax) else {
                     model.error = RoundError.invalidCarry.localizedDescription
@@ -317,7 +327,7 @@ struct PilotView: View {
         result.score = Int(score)
         result.putts = Int(putts)
         result.penalties = Int(penalties)
-        model.update { try $0.record(result, on: viewedHole) }
+        if model.update({ try $0.record(result, on: viewedHole) }) { focusedField = nil }
     }
 
     private func watchAnswer(_ question: String) -> String {

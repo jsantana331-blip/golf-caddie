@@ -17,7 +17,7 @@ permissions:
 jobs:
   native:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -43,3 +43,17 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build
           test -d DerivedData/Build/Products/Debug-iphonesimulator/Caddie.app/courses
           test -d DerivedData/Build/Products/Debug-iphonesimulator/Caddie.app/PlugIns/CaddieWatch.app
+      - name: Exercise native score, resume, advice, and practice
+        working-directory: native
+        run: |
+          device_id="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          phones = [device for runtime, devices in runtimes.items() if ".iOS-" in runtime
+                    for device in devices if device["name"].startswith("iPhone")]
+          print(phones[-1]["udid"])
+          ')"
+          xcodebuild -project Caddie.xcodeproj -scheme Caddie -configuration Debug \
+            -destination "platform=iOS Simulator,id=$device_id" -derivedDataPath DerivedData \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/PilotFlow.xcresult" \
+            CODE_SIGNING_ALLOWED=NO test
