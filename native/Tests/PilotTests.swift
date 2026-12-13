@@ -85,15 +85,15 @@ final class PilotTests: XCTestCase {
                 misses: [], weather: nil, photo: nil)
         }
         let confirmed = input(yards: 145, lie: .fairway, target: "center green")
-        XCTAssertEqual(service.advice(for: confirmed, restricted: true), .restricted)
-        XCTAssertEqual(service.advice(for: confirmed, restricted: false),
+        XCTAssertEqual(service.advice(for: confirmed, capability: .restricted), .restricted)
+        XCTAssertEqual(service.advice(for: confirmed, capability: .coaching),
             .recommendation(club: iron, target: "center green",
                 reason: "Your entered carry range covers 145 yards.", uncertainty: "Conditions and misses are unmodeled."))
         for evidence in [input(yards: nil, lie: .fairway, target: "center green"),
                          input(yards: 145, lie: .bunker, target: "center green"),
                          input(yards: 160, lie: .fairway, target: "center green"),
                          input(yards: 145, lie: .fairway, target: nil)] {
-            guard case .clarification = service.advice(for: evidence, restricted: false) else {
+            guard case .clarification = service.advice(for: evidence, capability: .coaching) else {
                 return XCTFail("Incomplete or unsupported evidence yielded a recommendation")
             }
         }

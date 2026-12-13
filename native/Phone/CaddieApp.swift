@@ -149,6 +149,7 @@ struct PilotView: View {
                 Section {
                     Toggle("Restricted play", isOn: $restricted)
                         .onChange(of: restricted) { _, enabled in
+                            voice.publishCapability(enabled ? .restricted : .coaching)
                             if enabled { voice.cancel(); reply = "" }
                         }
                 }
@@ -178,7 +179,10 @@ struct PilotView: View {
                 Button("Import scorecards") { commitImport() }
                 Button("Cancel", role: .cancel) { pendingImport = nil }
             } message: { Text(importMessage) }
-            .onAppear { voice.answerWatch = watchAnswer }
+            .onAppear {
+                voice.answerWatch = watchAnswer
+                voice.publishCapability(restricted ? .restricted : .coaching)
+            }
             .onDisappear { voice.answerWatch = nil; voice.cancel() }
             .onChange(of: viewedHole) { _, _ in voice.answerWatch = watchAnswer }
             .onChange(of: target) { _, _ in voice.answerWatch = watchAnswer }
@@ -344,7 +348,7 @@ struct PilotView: View {
         let input = AdviceInput(activeHole: hole, confirmedCarryYards: Int(yards), lie: lie,
             confirmedTarget: target, clubs: bag.clubs, carryRanges: bag.carryRanges, misses: [], weather: nil, photo: nil)
         let service = AdviceService(provider: SimulatedAdviceProvider())
-        return "Simulated advice. " + service.advice(for: input, restricted: restricted).spokenText
+        return "Simulated advice. " + service.advice(for: input, capability: restricted ? .restricted : .coaching).spokenText
     }
 
     private func prepareImport(_ selection: Result<URL, Error>) {

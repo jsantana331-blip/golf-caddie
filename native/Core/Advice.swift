@@ -95,8 +95,8 @@ public struct AdviceService {
 
     public init(provider: any AdviceProvider) { self.provider = provider }
 
-    public func advice(for input: AdviceInput, restricted: Bool) -> AdviceOutput {
-        guard !restricted else { return .restricted }
+    public func advice(for input: AdviceInput, capability: PlayCapability) -> AdviceOutput {
+        guard capability.allowsLiveAdvice else { return .restricted }
         return provider.advice(for: input)
     }
 }

@@ -18,7 +18,9 @@ final class PhoneTurn: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, 
     private var task: SFSpeechRecognitionTask?
     private var sessionID = UUID()
     private var stoppedAt: ContinuousClock.Instant?
+    private var speechID: ObjectIdentifier?
     private var hasTap = false
+    private var capability: PlayCapability = .restricted
 
     override init() {
         super.init()
@@ -27,7 +29,7 @@ final class PhoneTurn: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, 
             WCSession.default.delegate = self
             WCSession.default.activate()
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(interrupted),
+        NotificationCenter.default.addObserver(self, selector: #selector(interrupted(_:)),
             name: AVAudioSession.interruptionNotification, object: nil)
     }
 
@@ -49,6 +51,16 @@ final class PhoneTurn: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, 
                 self.requesting = false
                 self.begin(id: id)
             }
+        }
+    }
+
+    func publishCapability(_ capability: PlayCapability) {
+        self.capability = capability
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+        do {
+            try WCSession.default.updateApplicationContext([PlayCapability.watchContextKey: capability.rawValue])
+        } catch {
+            // The phone still checks the capability for every arriving request.
         }
     }
 
@@ -118,12 +130,15 @@ final class PhoneTurn: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, 
         task = nil
         request = nil
         speaker.stopSpeaking(at: .immediate)
+        speechID = nil
         stoppedAt = nil
         status = ""
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    @objc nonisolated private func interrupted() {
+    @objc nonisolated private func interrupted(_ notification: Notification) {
+        guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
         Task { @MainActor in
             cancel()
             status = "Audio interrupted. Tap the microphone to retry."
@@ -141,7 +156,9 @@ final class PhoneTurn: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, 
         do {
             try audio.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
             try audio.setActive(true)
-            speaker.speak(AVSpeechUtterance(string: text))
+            let utterance = AVSpeechUtterance(string: text)
+            speechID = ObjectIdentifier(utterance)
+            speaker.speak(utterance)
         } catch {
             status = "Audio unavailable. Read the reply below."
         }
@@ -149,12 +166,16 @@ final class PhoneTurn: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, 
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
         willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {
-        guard characterRange.location == 0 else { return }
+        let prefix = "Simulated advice. "
+        let firstUsefulWord = utterance.speechString.hasPrefix(prefix) ? prefix.utf16.count : 0
+        guard characterRange.location == firstUsefulWord else { return }
+        let callbackAt = ContinuousClock.now
+        let id = ObjectIdentifier(utterance)
         Task { @MainActor in
-            if let stoppedAt {
-                let elapsed = stoppedAt.duration(to: .now).components
+            if speechID == id, let stoppedAt {
+                let elapsed = stoppedAt.duration(to: callbackAt).components
                 let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
-                status = String(format: "Stop to speech callback: %.2f s", seconds)
+                status = String(format: "Stop to useful speech callback: %.2f s", seconds)
                 self.stoppedAt = nil
             }
         }
@@ -168,13 +189,20 @@ final class PhoneTurn: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, 
         }
     }
 
-    nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        guard activationState == .activated else { return }
+        Task { @MainActor in publishCapability(capability) }
+    }
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
     nonisolated func sessionDidDeactivate(_ session: WCSession) { session.activate() }
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
                             replyHandler: @escaping ([String: Any]) -> Void) {
-        let question = message["question"] as? String ?? ""
+        let question = String((message["question"] as? String ?? "").prefix(280))
         Task { @MainActor in
+            guard capability.allowsLiveAdvice else {
+                replyHandler(["reply": AdviceOutput.restricted.spokenText])
+                return
+            }
             let reply = answerWatch?(question) ?? "Open Caddie on iPhone and retry."
             replyHandler(["reply": reply])
         }
