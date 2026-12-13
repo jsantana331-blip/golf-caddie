@@ -10,6 +10,10 @@ Physical iPhone testing happens after merge against the published pilot app. It 
 
 Home (Where are we playing?) → course → tee → Start Round → Course Overview → Game Plan → Hole 1.
 
+Search the Course Library by course name, club, city, or state. The two pilot courses are available immediately. Search also covers 1,242 US courses with 5,608 playable tees from the December 7, 2026 yardage-hub snapshot. Each imported tee has a par and yardage for every hole, and its hole yardages reconcile with the published total when supplied. The service worker caches the directory for use offline.
+
+The [downloadable search database](data/courses/search.json) is derived from [yardage-hub](https://github.com/lukhed/yardage-hub-data/tree/c0a1b76772b6d354f215ac041f61d10d9f9e0f74), including data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), and is available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). To reproduce it, run `python scripts/build_course_library.py <path-to-upstream-repository-zip>` with the linked revision.
+
 Every fresh load/reload opens Home, even with an active round. Resume Round prominently identifies course, tee, active hole and relative score for scored holes, then goes directly to the saved active hole. It never restores the last viewed application screen. Backgrounding without a reload leaves the current screen intact.
 
 Nevel Meade / Blue and Long Run / Blue, White, Yellow and Red are playable. Long Run Orange is listed but disabled because the official card’s back-nine/total yardages do not reconcile. See [Long Run source verification](docs/v1.5/long-run-verification.md). All verified course facts, 18 holes, advice and stock yardages are preserved. The existing 50° wedge at 108 yd is retained alongside the other eleven clubs. No handicap or tendencies existed in the prior data; those remain unset rather than inferred.

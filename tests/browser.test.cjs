@@ -14,9 +14,10 @@ const baselineRef=process.env.UPGRADE_BASELINE||'903da2e';
 const baselineFiles=['8280908','aba1cac','6f6f94e','819c454'].includes(baselineRef)?assets:baselineRef==='903da2e'?oldAssets:baselineRef==='a587a77'?assets.filter(f=>f!=='external-coach.js'&&!newAssets.includes(f)):assets.filter(f=>!newAssets.includes(f));
 const baselineAssets=Object.fromEntries(baselineFiles.map(file=>[file,execFileSync('git',['show',`${baselineRef}:${file}`],{cwd:root})]));
 let baseline=false;
+const currentAssets=[...assets,'data/courses/search.json'];
 const server=http.createServer((req,res)=>{
  const file=decodeURIComponent(new URL(req.url,'http://localhost').pathname).replace(/^\/golf-caddie\//,'')||'index.html';
- if(!(baseline?baselineFiles:assets).includes(file)){res.writeHead(404);res.end();return;}
+ if(!(baseline?baselineFiles:currentAssets).includes(file)){res.writeHead(404);res.end();return;}
  try{
   const body=baseline?baselineAssets[file]:fs.readFileSync(path.join(root,file));
   res.writeHead(200,{'Content-Type':file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.json')?'application/json':file.endsWith('.png')?'image/png':'text/html','Cache-Control':'no-store'});res.end(body);
@@ -254,7 +255,7 @@ const server=http.createServer((req,res)=>{
  const upgraded=await old.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.equal(upgraded.active.results[8].score,3);assert.equal(upgraded.active.activeHole,8);
  if(baselineRef==='903da2e')assert.equal(await old.evaluate(k=>JSON.parse(localStorage.getItem(k)).results[8].score,oldKey),3);
  await route(old,'20');await old.locator('#copy-coach').waitFor();
- assert.ok((await old.evaluate(()=>caches.keys())).includes('caddie-v1.7-personal-courses-1'));
+ assert.ok((await old.evaluate(()=>caches.keys())).includes('caddie-v1.7-search-library-1'));
   await upgrade.close();
  const blocked=await browser.newContext();
  await blocked.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new Error('Storage blocked');}}));

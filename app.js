@@ -104,50 +104,68 @@ function bindPlayPresentation(){
  });
 }
 function exitHome(){if(saveMemory())showLibrary()}
+let searchCardsRequest;
+function searchCards(){
+ if(!searchCardsRequest)searchCardsRequest=loadJSON('./data/courses/search.json').catch(error=>{
+  searchCardsRequest=null;
+  throw error;
+ });
+ return searchCardsRequest;
+}
+function playableCourse(card){
+ if(!card.id.startsWith('yh-'))return card;
+ return {...card,mission:'Choose a comfortable landing area using your stock club distances.',
+  tees:card.tees.map(tee=>({...tee,holes:tee.holes.map(([par,yards],i)=>({
+   n:i+1,par,yards,strategyBasis:'Published scorecard yardage'
+  }))}))};
+}
 function showLibrary(){
  screenMode='library';preview=false;historical=false;
- const library=[...courses,...CaddieMemory.personalCourses(memory)];
  shell(`<header class="clubhouse-welcome"><div class="brand"><span class="brand-mark" aria-hidden="true">C</span><span>Caddie</span></div><h1>Where are we playing?</h1></header>
  ${memory.active?`<section class="resume-section" aria-label="Active round">${activeRoundDetails()}<button id="resume-round" class="primary library-resume">Resume Round ${icon('right')}</button></section>`:''}
- <section aria-labelledby="course-library-title"><h2 id="course-library-title" class="library-heading">Course Library</h2>${library.length>2?'<input id="course-search" type="search" aria-label="Search courses" placeholder="Search courses">':''}<div class="library-list">${library.map(c=>{
-  const t=c.tees.find(t=>t.id===memory.preferences.tees[c.id])||c.tees[0];
-  return `<button class="course-choice library-course" data-course="${esc(c.id)}"><span class="course-emblem">${icon('play')}</span><span class="course-description"><strong>${esc(c.course)}</strong><span>${esc(c.location)}</span><small>${esc(t.name)} · ${t.totalYards.toLocaleString()} yd · ${esc(t.rating??'Unknown')} / ${esc(t.slope??'Unknown')}</small></span>${icon('right')}</button>`;
- }).join('')}</div><p id="no-courses" hidden>No matching courses.</p><button class="secondary" id="add-course">Add a course</button></section>`);
+ <section aria-labelledby="course-library-title"><h2 id="course-library-title" class="library-heading">Course Library</h2><input id="course-search" type="search" aria-label="Search courses by name, city or state" placeholder="Course name, city or state"><p id="search-status" role="status"></p><div class="library-list"></div><button id="more-courses" class="secondary" hidden>Show more courses</button><p class="muted">Course data from <a href="https://lukeheide.com/sports/yardage-hub">yardage-hub</a> and <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a></p></section>`);
  document.querySelector('#resume-round')?.addEventListener('click',resumeRound);
- const choices=[...document.querySelectorAll('[data-course]')];
- choices.forEach(b=>b.onclick=()=>showTees(library.find(c=>c.id===b.dataset.course)));
- document.querySelector('#add-course').onclick=()=>showPersonalCard();
- document.querySelector('#course-search')?.addEventListener('input',e=>{
-  const query=e.target.value.trim().toLowerCase();
-  choices.forEach((b,i)=>{b.hidden=!library[i].course.toLowerCase().includes(query)});
-  document.querySelector('#no-courses').hidden=choices.some(b=>!b.hidden);
- });
-
-}
-function showPersonalCard(course){
- screenMode='course-entry';
- const row=(n)=>`<div class="card-hole"><b>${n}</b><input aria-label="Hole ${n} par" name="par${n}" type="number" inputmode="numeric" min="3" max="6" required><input aria-label="Hole ${n} yards" name="yards${n}" type="number" inputmode="numeric" min="1" max="999" required></div>`;
- const nine=(start)=>`<fieldset><legend>${start===1?'Front':'Back'} nine</legend><div class="card-hole" aria-hidden="true"><span>Hole</span><span>Par</span><span>Yards</span></div>${Array.from({length:9},(_,i)=>row(start+i)).join('')}</fieldset>`;
- shell(`${libraryLink()}<h1>${course?'Add a tee':'Add a course'}</h1><p>Copy the par and yardage for one tee from your 18-hole scorecard. It will be saved on this device.</p><form id="personal-card"><label>Course name<input name="courseName" maxlength="80" value="${esc(course?.course??'')}" ${course?'readonly':''} required></label><label>Tee name<input name="teeName" maxlength="40" required></label>${nine(1)}${nine(10)}<p role="alert" id="card-error"></p><button class="primary" type="submit">Save tee to library</button></form>`);
- document.querySelector('#library').onclick=showLibrary;
- document.querySelector('#personal-card').onsubmit=e=>{
-  e.preventDefault();
-  const data=new FormData(e.currentTarget);
-  const holes=Array.from({length:18},(_,i)=>[Number(data.get('par'+(i+1))),Number(data.get('yards'+(i+1)))]);
-  try{
-   const result=CaddieMemory.addPersonalTee(memory,{courseId:course?.id,courseName:data.get('courseName'),teeName:data.get('teeName'),holes});
-   if(!saveMemory(result.store))throw Error(saveError);
-   showTees(CaddieMemory.personalCourses(memory).find(c=>c.id===result.courseId));
-  }catch(error){document.querySelector('#card-error').textContent=error.message}
+ const input=document.querySelector('#course-search'),list=document.querySelector('.library-list');
+ const status=document.querySelector('#search-status'),more=document.querySelector('#more-courses');
+ let matches=courses,limit=30,revision=0;
+ function draw(){
+  list.innerHTML=matches.slice(0,limit).map(c=>{
+   const t=c.tees.find(t=>t.id===memory.preferences.tees[c.id])||c.tees[0];
+   const place=[c.club&&c.club!==c.course?c.club:'',c.location].filter(Boolean).join(' · ');
+   return `<button class="course-choice library-course" data-course="${esc(c.id)}"><span class="course-emblem">${icon('play')}</span><span class="course-description"><strong>${esc(c.course)}</strong><span>${esc(place)}</span><small>${esc(t.name)} · ${t.totalYards.toLocaleString()} yd${t.rating!=null&&t.slope!=null?' · '+esc(t.rating)+' / '+esc(t.slope):''}</small></span>${icon('right')}</button>`;
+  }).join('');
+  more.hidden=matches.length<=limit;
+ }
+ list.onclick=e=>{
+  const button=e.target.closest('[data-course]');
+  if(button)showTees(playableCourse(matches.find(c=>c.id===button.dataset.course)));
  };
+ more.onclick=()=>{limit+=30;draw()};
+ const normalize=text=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ input.oninput=async()=>{
+  const current=++revision,terms=normalize(input.value).split(' ').filter(Boolean);
+  limit=30;
+  if(!terms.length){matches=courses;status.textContent='';draw();return}
+  const filter=c=>{
+   const text=normalize([c.course,c.club,c.location,c.state].filter(Boolean).join(' '));
+   return terms.every(term=>text.includes(term));
+  };
+  matches=courses.filter(filter);draw();status.textContent='Searching…';
+  try{
+   const cards=await searchCards();
+   if(current!==revision||!input.isConnected)return;
+   matches=[...courses.filter(filter),...cards.filter(filter)];
+   status.textContent=matches.length?`${matches.length} matching course${matches.length===1?'':'s'}`:'No matching courses in this library.';
+  }catch{
+   if(current!==revision||!input.isConnected)return;
+   status.textContent='Full library unavailable. Reconnect and search again.';
+  }
+  draw();
+ };
+ draw();
 }
 function showTees(course){
  screenMode='tees';shell(`${libraryLink()}<div class="eyebrow">SELECT TEE</div><h1>${esc(course.course)}</h1><p class="intro">Choose the tee for this round.</p><div class="library-list">${course.tees.map(t=>`<button class="course-choice" data-tee="${esc(t.id)}" ${t.playable===false?'disabled':''}><strong>${esc(t.name)}${memory.preferences.tees[course.id]===t.id?' · Last played':''}</strong><span>${t.totalYards.toLocaleString()} yd · ${t.ratings?.length?t.ratings.map(r=>esc(r.basis)+' '+r.rating+' / '+r.slope).join(' · '):'Rating '+esc(t.rating??'Unknown')+' · Slope '+esc(t.slope??'Unknown')}</span>${t.playable===false?`<span class="tee-warning">${esc(t.unavailableReason)}</span>`:''}</button>`).join('')}</div>`);
- if(course.id.startsWith('personal-')){
-  const add=document.createElement('button');
-  add.className='secondary';add.textContent='Add another tee';add.onclick=()=>showPersonalCard(course);
-  document.querySelector('.library-list').after(add);
- }
  document.querySelector('#library').onclick=showLibrary;
  document.querySelectorAll('[data-tee]').forEach(b=>b.onclick=()=>{
   if(course.tees.find(t=>t.id===b.dataset.tee)?.playable===false)return;

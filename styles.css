@@ -1308,10 +1308,6 @@ body:has(.screen-hole) {
 @media (prefers-reduced-motion:reduce) {
   * {scroll-behavior:auto!important}
 }
-#personal-card { display:grid; gap:1rem; }
-#personal-card label { display:grid; gap:.35rem; }
-#personal-card fieldset { min-width:0; margin:0; border:1px solid #b9c8bc; border-radius:.75rem; padding:.75rem; }
-#personal-card input, #course-search { box-sizing:border-box; width:100%; min-width:0; min-height:44px; padding:.5rem; font:inherit; font-size:1rem; border:1px solid #899c90; border-radius:.45rem; }
-.card-hole { display:grid; grid-template-columns:3rem 1fr 1fr; align-items:center; gap:.6rem; margin:.4rem 0; }
-.library-course[hidden] { display:none; }
-#course-search, #add-course { margin:.6rem 0; }
+
+#course-search { box-sizing:border-box; width:100%; min-height:44px; margin:.6rem 0; padding:.65rem; font:inherit; font-size:1rem; border:1px solid #899c90; border-radius:.45rem; }
+#more-courses[hidden], #search-status:empty { display:none; }

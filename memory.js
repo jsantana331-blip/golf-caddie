@@ -4,37 +4,6 @@ const CaddieMemory = (() => {
  const Strategy=typeof module!=='undefined'?require('./strategy.js'):CaddieStrategy;
  const clone=value=>JSON.parse(JSON.stringify(value));
  const empty=()=>({schemaVersion:3,active:null,history:[],preferences:{tees:{}},migrations:[]});
- function validCardHoles(holes){
-  return Array.isArray(holes)&&holes.length===18&&holes.every(row=>Array.isArray(row)&&row.length===2&&Number.isInteger(row[0])&&row[0]>=3&&row[0]<=6&&Number.isInteger(row[1])&&row[1]>=1&&row[1]<=999);
- }
- function personalCourses(store){
-  return (store.personalCourses??[]).map(card=>({
-   id:card.id,course:card.name,location:'Personal scorecard',
-   mission:'Plan from your scorecard distances and confirm the landing area from each tee.',
-   tees:card.tees.map(tee=>({
-    id:tee.id,name:tee.name,totalYards:tee.holes.reduce((sum,[,yards])=>sum+yards,0),
-    holes:tee.holes.map(([par,yards],i)=>({n:i+1,par,yards,strategyBasis:'Player-entered scorecard'}))
-   }))
-  }));
- }
- function addPersonalTee(store,{courseId,courseName,teeName,holes}){
-  const next=clone(store);
-  const cards=next.personalCourses??=[];
-  const name=courseName.trim(),tee=teeName.trim();
-  if(!name||!tee||name.length>80||tee.length>40)throw Error('Enter a course name and tee name.');
-  if(!validCardHoles(holes))
-   throw Error('Enter a par from 3 to 6 and a yardage from 1 to 999 for each hole.');
-  let card=cards.find(c=>c.id===courseId);
-  if(!card){
-   if(courseId)throw Error('This course is unavailable. Reopen the library.');
-   if(cards.some(c=>c.name.toLowerCase()===name.toLowerCase()))throw Error('This course already exists. Open it in the library to add another tee.');
-   card={id:'personal-'+crypto.randomUUID(),name,tees:[]};
-   cards.push(card);
-  }
-  if(card.tees.some(t=>t.name.toLowerCase()===tee.toLowerCase()))throw Error('This tee already exists. Choose a distinct tee name.');
-  card.tees.push({id:crypto.randomUUID(),name:tee,holes});
-  return {store:next,courseId:card.id};
- }
  function courseRound(course,teeId,player){
   const tee=course.tees.find(t=>t.id===teeId);
   if(!tee||tee.playable===false||!Array.isArray(tee.holes)||!tee.holes.length)throw Error('Course tee unavailable');
@@ -48,10 +17,6 @@ const CaddieMemory = (() => {
  }
  function validate(saved){
   if(!saved||saved.schemaVersion!==3||!('active' in saved)||!Array.isArray(saved.history)||!saved.preferences?.tees||!Array.isArray(saved.migrations))throw Error('Unrecognized round memory; saved data has been left untouched.');
-  if(saved.personalCourses!==undefined&&(!Array.isArray(saved.personalCourses)||!saved.personalCourses.every(c=>
-   typeof c?.id==='string'&&c.id.startsWith('personal-')&&typeof c.name==='string'&&Array.isArray(c.tees)&&c.tees.length&&
-   c.tees.every(t=>typeof t?.id==='string'&&typeof t.name==='string'&&validCardHoles(t.holes))
-  )))throw Error('Unreadable personal scorecard. Saved data has been left untouched.');
   for(const r of [saved.active,...saved.history].filter(Boolean)){
    if(r.schemaVersion!==1||typeof r.id!=='string'||typeof r.courseId!=='string'||typeof r.teeId!=='string'||!Array.isArray(r.config?.holes)||!r.config.holes.length||!Array.isArray(r.player?.clubs)||!r.results||typeof r.results!=='object'||!Array.isArray(r.events)||!Array.isArray(r.completionOrder)||!r.config.holes.some(h=>h.n===r.activeHole))throw Error('Unreadable round memory; saved data has been left untouched.');
    const clean=R.clean(r.results,r.config.holes);
@@ -96,6 +61,6 @@ const CaddieMemory = (() => {
   const scored=record.config.holes.filter(h=>record.results[h.n]?.score!==undefined),s=R.stats(scored,record.results);
   return {roundId:record.id,hole:record.activeHole,timestamp:time,order:record.events.length+1,score:s.score,relative:s.relative,holesCompleted:s.played};
  }
- return {clone,empty,personalCourses,addPersonalTee,courseRound,create,validate,migrate,trackCompletion,complete,cancel,event};
+ return {clone,empty,courseRound,create,validate,migrate,trackCompletion,complete,cancel,event};
 })();
 if(typeof module!=='undefined')module.exports=CaddieMemory;

@@ -35,18 +35,3 @@ next.player.handicap=14.8;next.player.profile.name='Test Golfer';next.player.ten
 next.results={1:{score:4},2:{score:5},3:{score:4},4:{score:4}};next.completionOrder=[4,1,3,2];const recent=C.live(next).split('\nRECENT\n')[1].split('\n\n')[0];assert.ok(!recent.includes('H4'));assert.ok(recent.indexOf('H1')<recent.indexOf('H3'));assert.ok(recent.indexOf('H3')<recent.indexOf('H2'));
 M.trackCompletion(next,1,{score:4},{});assert.deepEqual(next.completionOrder,[4,3,2]);
 console.log('Round snapshots, completion/history, isolation, tee projection, migration, live context, events and full export passed');
-
-const holes = Array.from({length:18}, (_, i) => [4, 300 + i]);
-const card = {courseName:'Pilot Links', teeName:'Gold', holes};
-const first = M.addPersonalTee(finished, card);
-assert.equal(finished.personalCourses, undefined);
-const second = M.addPersonalTee(first.store, {...card, courseId:first.courseId, teeName:'White', holes:holes.map(([p,y])=>[p,y-20])});
-const [personal] = M.personalCourses(M.validate(JSON.parse(JSON.stringify(second.store))));
-assert.equal(personal.tees.length, 2);
-assert.notEqual(personal.tees[0].id, personal.tees[1].id);
-assert.equal(M.courseRound(personal, personal.tees[1].id, player).holes[0].yards, 280);
-assert.deepEqual(second.store.history, finished.history);
-assert.throws(()=>M.addPersonalTee(first.store, {...card, courseId:first.courseId, teeName:' gold '}), /already exists/);
-assert.throws(()=>M.addPersonalTee(first.store, card), /already exists/);
-assert.throws(()=>M.addPersonalTee(finished, {...card, holes:holes.slice(1)}), /each hole/);
-assert.throws(()=>M.addPersonalTee(finished, {...card, holes:[[4,0],...holes.slice(1)]}), /each hole/);

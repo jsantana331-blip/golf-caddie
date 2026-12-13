@@ -9,7 +9,7 @@ const course = require('../data/courses/nevel-meade.json');
 const player = require('../data/player.json');
 const key = 'caddie:/golf-caddie/:memory:v1.3';
 
-test('saves a personal course alongside an active round and plays it offline', async () => {
+test('finds published scorecards on a fresh device and starts a searched course offline', async () => {
   const config = memory.courseRound(course, 'blue', player);
   const initial = memory.empty();
   initial.active = memory.create(config, player, 'prior-round', '2026-01-01T12:00:00Z');
@@ -38,15 +38,13 @@ test('saves a personal course alongside an active round and plays it offline', a
     }, { key, source });
     await page.goto('http://127.0.0.1:' + server.address().port + '/golf-caddie/');
     await page.locator('[data-tab="home"]').click();
-    await page.getByRole('button', { name: 'Add a course' }).click();
-    await page.getByLabel('Course name').fill('Pilot Links');
-    await page.getByLabel('Tee name').fill('Gold');
-    for (let n = 1; n <= 18; n++) {
-      await page.getByLabel('Hole ' + n + ' par', { exact: true }).fill('4');
-      await page.getByLabel('Hole ' + n + ' yards', { exact: true }).fill(String(300 + n));
-    }
-    await page.getByRole('button', { name: 'Save tee to library' }).click();
-    await page.getByRole('button', { name: 'Add another tee' }).waitFor();
+    const search = page.getByRole('searchbox');
+    await search.fill('unlikelymissingcoursename');
+    await page.getByText('No matching courses in this library.').waitFor();
+    await search.fill('shepherdsville');
+    await page.getByRole('button', {name:/Heritage Hill Golf Course/}).waitFor();
+    await search.fill('');
+    assert.equal(await page.locator('[data-course]').count(), 2);
     const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
     assert.deepEqual(saved.active, source.active);
     assert.deepEqual(saved.history, source.history);
@@ -56,16 +54,17 @@ test('saves a personal course alongside an active round and plays it offline', a
       navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true})));
     await page.context().setOffline(true);
     await page.reload();
-    await page.getByRole('searchbox').fill('links');
+    await page.getByRole('searchbox').fill('Kentucky heritage hill');
+    await page.getByText('1 matching course', {exact:true}).waitFor();
     assert.equal(await page.locator('[data-course]:visible').count(), 1);
-    await page.getByRole('button', { name: /Pilot Links/ }).click();
+    await page.getByRole('button', { name: /Heritage Hill Golf Course/ }).click();
     await page.getByRole('button', { name: /Gold/ }).click();
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#start-round').click();
     await page.locator('#to-game').click();
     await page.locator('#to-hole').click();
-    assert.equal(await page.locator('.hole-distance b').innerText(), '301 yd');
-    assert.equal(await page.locator('.hole-distance span').innerText(), 'Par 4');
+    assert.equal(await page.locator('.hole-distance b').innerText(), '490 yd');
+    assert.equal(await page.locator('.hole-distance span').innerText(), 'Par 5');
     assert.equal(await page.locator('.layout-unavailable').count(), 1);
   } finally {
     await browser?.close();
