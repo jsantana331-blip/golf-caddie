@@ -1,0 +1,9 @@
+# Native Caddie checkpoint
+
+Base: remote main and latest GitHub Pages deployment both reported `23d138652f168d5e5e6723d4b6a2a10a5e96de0a`. Work branch: `codex/native-caddie-foundation`. No changes have been merged or released.
+
+Implemented source for course and tee selection, offline score persistence and active-hole resume, partial history, a versioned PWA JSON transfer, deterministic advice, on-device speech input with text alternative, and a paired Watch message/reply spike. Native storage writes a candidate atomically before replacing the visible store. Imported rounds preserve the PWA scorecard fields and original backup data. Stock yardages were deliberately excluded from measured carry. Advice only considers confirmed carry, a supported lie and a player-confirmed target. Weather, miss history and photo metadata are modeled for later adapters. Restricted play is enforced by the phone and service boundary.
+
+Start with [native setup and migration](../native/README.md), [product scope and App Store readiness](native-product.md), and [device matrix and launch scorecard](native-device-plan.md). PWA inventory: `results.js` owns score validation, partial totals and progression, `memory.js` owns snapshot/legacy/history, and `caddie-context.js` owns active-hole handoff. Core PWA tests passed before implementing the port.
+
+Resume by running PWA tests with Playwright/Edge and the Swift package with the PWA export fixture, generating the Xcode project, and building its phone and Watch targets on a Mac. Confirm the Watch embedding and test system dictation, device audio, lock state, degraded service, loss of connection and interruption. Work toward the on-course TestFlight loop once confirmed scoring and real grounded advice run reliably. Apple Developer signing and paired devices are required for this evidence. The spike uses no cloud AI or production credentials.
