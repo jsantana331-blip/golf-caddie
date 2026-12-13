@@ -77,15 +77,17 @@ final class PilotTests: XCTestCase {
     func testSimulatedAdviceRequiresGroundingAndHonorsRestriction() throws {
         let hole = try XCTUnwrap(Course.load(from: catalogURL).first?.tees.first?.holes.first)
         let service = AdviceService(provider: SimulatedAdviceProvider())
+        let iron = Club(id: "8i", name: "8 iron")
         func input(yards: Int?, lie: ShotLie?, target: String?) -> AdviceInput {
             AdviceInput(activeHole: hole, confirmedCarryYards: yards, lie: lie, confirmedTarget: target,
+                clubs: [iron],
                 carryRanges: [.init(clubID: "8i", minimumYards: 142, maximumYards: 150)],
                 misses: [], weather: nil, photo: nil)
         }
         let confirmed = input(yards: 145, lie: .fairway, target: "center green")
         XCTAssertEqual(service.advice(for: confirmed, restricted: true), .restricted)
         XCTAssertEqual(service.advice(for: confirmed, restricted: false),
-            .recommendation(clubID: "8i", target: "center green",
+            .recommendation(club: iron, target: "center green",
                 reason: "Your entered carry range covers 145 yards.", uncertainty: "Conditions and misses are unmodeled."))
         for evidence in [input(yards: nil, lie: .fairway, target: "center green"),
                          input(yards: 145, lie: .bunker, target: "center green"),
@@ -95,5 +97,46 @@ final class PilotTests: XCTestCase {
                 return XCTFail("Incomplete or unsupported evidence yielded a recommendation")
             }
         }
+    }
+
+    func testBagValidatesUpdatesAndPersistsMeasuredCarry() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        var store = RoundStore()
+        try store.recordCarry(clubName: "8i", minimum: 142, maximum: 150)
+        let club = try XCTUnwrap(store.bag.clubs.first)
+        XCTAssertThrowsError(try store.recordCarry(clubName: "8i", minimum: 200, maximum: 150))
+        try store.recordCarry(clubName: " 8I ", minimum: 140, maximum: 149)
+        XCTAssertEqual(store.bag.clubs, [club])
+        try store.save(to: file)
+        var restored = try RoundStore.load(from: file)
+        XCTAssertEqual(restored.bag.carryRanges, [CarryRange(clubID: club.id, minimumYards: 140, maximumYards: 149)])
+        restored.removeClub(club.id)
+        XCTAssertTrue(restored.bag.clubs.isEmpty)
+        XCTAssertTrue(restored.bag.carryRanges.isEmpty)
+    }
+
+    func testPracticeUsesRecordedEvidenceAndCarriesForwardToNextRound() throws {
+        let course = try XCTUnwrap(Course.load(from: catalogURL).first)
+        var store = RoundStore()
+        try store.start(course, tee: course.tees[0])
+        try store.record(HoleResult(score: 6, putts: 3, penalties: 0), on: 1)
+        try store.record(HoleResult(score: 5), on: 2)
+        try store.record(HoleResult(putts: 4, penalties: 3), on: 3)
+        try store.finish()
+        let first = try XCTUnwrap(store.latestPracticeRound)
+        XCTAssertEqual(first.practicePlan?.focus, .lagPutting)
+        XCTAssertEqual(first.practicePlan?.baseline, PracticeEvidence(affectedHoles: 1, recordedHoles: 1))
+        XCTAssertThrowsError(try store.recordPractice(roundID: first.id, successes: 10))
+        try store.recordPractice(roundID: first.id, successes: 0)
+        try store.start(course, tee: course.tees[0])
+        let next = try XCTUnwrap(store.active)
+        XCTAssertEqual(store.priorPractice(for: next)?.practiceAttempt?.successes, 0)
+        try store.record(HoleResult(score: 4, putts: 2), on: 1)
+        try store.finish()
+        let later = try XCTUnwrap(store.history.first)
+        XCTAssertEqual(PracticePlan.evidence(for: later, focus: .lagPutting),
+                       PracticeEvidence(affectedHoles: 0, recordedHoles: 1))
+        XCTAssertEqual(store.priorPractice(for: later)?.id, first.id)
     }
 }

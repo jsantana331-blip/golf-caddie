@@ -94,29 +94,51 @@ struct PilotView: View {
                             Button("Resume Hole \(round.activeHole)") { viewHole(round.activeHole) }
                         }
                     }
+                    if !restricted, let prior = model.store.priorPractice(for: round), let plan = prior.practicePlan {
+                        Section("Practice focus from last round") {
+                            Text(plan.title)
+                            if let attempt = prior.practiceAttempt {
+                                Text("Last drill: \(attempt.successes)/\(plan.repetitions) successes")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                 } else {
                     setup
+                    if let prior = model.store.latestPracticeRound {
+                        PracticeSection(round: prior, store: model.store) { successes in
+                            model.update { try $0.recordPractice(roundID: prior.id, successes: successes) }
+                        }.id(prior.id)
+                    }
                 }
+                bag
                 Section("Round history") {
                     if model.store.history.isEmpty { Text("No saved rounds").foregroundStyle(.secondary) }
                     ForEach(model.store.history) { round in
                         NavigationLink {
-                            List(round.config.holes) { hole in
-                                let result = round.results[hole.n]
-                                VStack(alignment: .leading) {
-                                    Text("Hole \(hole.n) · Par \(hole.par) · Score \(label(result?.score))")
-                                    Text("Putts \(label(result?.putts)) · Penalties \(label(result?.penalties))")
-                                        .foregroundStyle(.secondary)
-                                    if let tee = result?.tee { Text("Tee: \(tee)") }
-                                    if let gir = result?.gir { Text(gir ? "Green in regulation" : "Missed green in regulation") }
-                                    if let note = result?.note, !note.isEmpty { Text(note) }
+                            List {
+                                PracticeSection(round: round, store: model.store) { successes in
+                                    model.update { try $0.recordPractice(roundID: round.id, successes: successes) }
+                                }
+                                ForEach(round.config.holes) { hole in
+                                    let result = round.results[hole.n]
+                                    VStack(alignment: .leading) {
+                                        Text("Hole \(hole.n) · Par \(hole.par) · Score \(label(result?.score))")
+                                        Text("Putts \(label(result?.putts)) · Penalties \(label(result?.penalties))")
+                                            .foregroundStyle(.secondary)
+                                        if let tee = result?.tee { Text("Tee: \(tee)") }
+                                        if let gir = result?.gir { Text(gir ? "Green in regulation" : "Missed green in regulation") }
+                                        if let note = result?.note, !note.isEmpty { Text(note) }
+                                    }
                                 }
                             }
                             .navigationTitle(round.config.course)
                         } label: {
                             VStack(alignment: .leading) {
-                                Text(round.config.course)
+                                Text("\(round.config.course) · \(round.config.tee)")
                                 Text(total(round)).foregroundStyle(.secondary)
+                                Text(round.played < round.config.holes.count ? "Partial round" : "Complete round")
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -216,9 +238,6 @@ struct PilotView: View {
                     ForEach(ShotLie.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
                 }
                 TextField("Confirmed clear target", text: $target)
-                TextField("Club name", text: $club)
-                TextField("Measured minimum carry", text: $carryMin).keyboardType(.numberPad)
-                TextField("Measured maximum carry", text: $carryMax).keyboardType(.numberPad)
                 TextField("Question, e.g. What club should I hit?", text: $voice.transcript)
                 Button(voice.listening ? "Stop recording" : "Record question") {
                     if voice.listening { voice.stop() } else { voice.start() }
@@ -227,10 +246,37 @@ struct PilotView: View {
                 Button("Ask Caddie") {
                     voice.stop()
                     reply = watchAnswer(voice.transcript)
-                    voice.speak(reply.replacingOccurrences(of: "Simulated advice. ", with: "", options: .anchored))
+                    voice.speak(reply)
                 }.disabled(voice.requesting || voice.listening)
                 if !reply.isEmpty { Text(reply) }
                 if !voice.status.isEmpty { Text(voice.status).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private var bag: some View {
+        Section("Bag carry ranges") {
+            ForEach(model.store.bag.clubs) { item in
+                if let range = model.store.bag.carryRanges.first(where: { $0.clubID == item.id }) {
+                    LabeledContent(item.name, value: "\(range.minimumYards)–\(range.maximumYards) yd")
+                        .swipeActions {
+                            Button("Remove", role: .destructive) { model.update { $0.removeClub(item.id) } }
+                        }
+                }
+            }
+            TextField("Club name", text: $club)
+            TextField("Measured minimum carry", text: $carryMin).keyboardType(.numberPad)
+            TextField("Measured maximum carry", text: $carryMax).keyboardType(.numberPad)
+            Button("Save carry range") {
+                guard let minimum = Int(carryMin), let maximum = Int(carryMax) else {
+                    model.error = RoundError.invalidCarry.localizedDescription
+                    return
+                }
+                if model.update({ try $0.recordCarry(clubName: club, minimum: minimum, maximum: maximum) }) {
+                    club = ""
+                    carryMin = ""
+                    carryMax = ""
+                }
             }
         }
     }
@@ -257,7 +303,8 @@ struct PilotView: View {
 
     private func total(_ round: Round) -> String {
         guard round.played > 0 else { return "No scores recorded" }
-        return "\(round.strokes) strokes · \(round.played)/18 holes"
+        let relative = round.relative == 0 ? "E" : (round.relative > 0 ? "+\(round.relative)" : "\(round.relative)")
+        return "\(round.strokes) strokes · \(relative) · \(round.played)/\(round.config.holes.count) holes"
     }
 
     private func saveScore() {
@@ -283,12 +330,9 @@ struct PilotView: View {
         guard words.contains("club") || words.contains("hit") else {
             return "Simulated advice. Ask which club to hit."
         }
-        var bag: [CarryRange] = []
-        if let min = Int(carryMin), let max = Int(carryMax), !club.trimmingCharacters(in: .whitespaces).isEmpty {
-            bag.append(CarryRange(clubID: club, minimumYards: min, maximumYards: max))
-        }
+        let bag = model.store.bag
         let input = AdviceInput(activeHole: hole, confirmedCarryYards: Int(yards), lie: lie,
-            confirmedTarget: target, carryRanges: bag, misses: [], weather: nil, photo: nil)
+            confirmedTarget: target, clubs: bag.clubs, carryRanges: bag.carryRanges, misses: [], weather: nil, photo: nil)
         let service = AdviceService(provider: SimulatedAdviceProvider())
         return "Simulated advice. " + service.advice(for: input, restricted: restricted).spokenText
     }
@@ -314,5 +358,41 @@ struct PilotView: View {
         guard let data = pendingImport else { return }
         defer { pendingImport = nil }
         model.update { $0 = try $0.preparingImport(data).store }
+    }
+}
+
+@MainActor
+private struct PracticeSection: View {
+    let round: Round
+    let store: RoundStore
+    let save: (Int) -> Bool
+    @State private var successes = 0
+
+    var body: some View {
+        if let plan = round.practicePlan {
+            Section("Practice plan") {
+                Text(plan.title).font(.headline)
+                Text(plan.drill)
+                Text(plan.criterion)
+                if let baseline = plan.baseline {
+                    LabeledContent(plan.metric, value: baseline.summary)
+                } else {
+                    Text("Record putts on scored holes to establish a baseline.").foregroundStyle(.secondary)
+                }
+                if let attempt = round.practiceAttempt {
+                    LabeledContent("Last completed drill", value: "\(attempt.successes)/\(plan.repetitions)")
+                }
+                Stepper("Successful attempts: \(successes)", value: $successes, in: 0...plan.repetitions)
+                Button("Log completed drill") { _ = save(successes) }
+            }
+        }
+        if let prior = store.priorPractice(for: round), let plan = prior.practicePlan,
+           let current = PracticePlan.evidence(for: round, focus: plan.focus) {
+            Section("Practice follow-through") {
+                Text(plan.metric)
+                LabeledContent("Earlier round", value: plan.baseline?.summary ?? "No record")
+                LabeledContent("This round", value: current.summary)
+            }
+        }
     }
 }

@@ -4,10 +4,38 @@ public enum ShotLie: String, Codable, CaseIterable {
     case tee, fairway, rough, bunker, recovery
 }
 
-public struct CarryRange: Codable {
+public struct Club: Codable, Equatable, Identifiable {
+    public let id: String
+    public let name: String
+}
+
+public struct CarryRange: Codable, Equatable {
     public let clubID: String
     public let minimumYards: Int
     public let maximumYards: Int
+}
+
+public struct Bag: Codable, Equatable {
+    public private(set) var clubs: [Club] = []
+    public private(set) var carryRanges: [CarryRange] = []
+
+    mutating func recordCarry(clubName: String, minimum: Int, maximum: Int) throws {
+        let name = clubName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.count <= 40, (1...500).contains(minimum),
+              (minimum...500).contains(maximum) else {
+            throw RoundError.invalidCarry
+        }
+        let club = clubs.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+            ?? Club(id: UUID().uuidString, name: name)
+        if !clubs.contains(club) { clubs.append(club) }
+        carryRanges.removeAll { $0.clubID == club.id }
+        carryRanges.append(CarryRange(clubID: club.id, minimumYards: minimum, maximumYards: maximum))
+    }
+
+    mutating func removeClub(_ clubID: String) {
+        clubs.removeAll { $0.id == clubID }
+        carryRanges.removeAll { $0.clubID == clubID }
+    }
 }
 
 public struct ShotObservation: Codable {
@@ -36,6 +64,7 @@ public struct AdviceInput: Codable {
     public let confirmedCarryYards: Int?
     public let lie: ShotLie?
     public let confirmedTarget: String?
+    public let clubs: [Club]
     public let carryRanges: [CarryRange]
     public let misses: [ShotObservation]
     public let weather: WeatherEvidence?
@@ -45,14 +74,14 @@ public struct AdviceInput: Codable {
 public enum AdviceOutput: Codable, Equatable {
     case restricted
     case clarification(question: String, uncertainty: String)
-    case recommendation(clubID: String, target: String, reason: String, uncertainty: String)
+    case recommendation(club: Club, target: String, reason: String, uncertainty: String)
 
     public var spokenText: String {
         switch self {
         case .restricted: return "Live advice is off in restricted play."
         case let .clarification(question, uncertainty): return "\(question) \(uncertainty)"
-        case let .recommendation(clubID, target, reason, uncertainty):
-            return "\(clubID) toward \(target). \(reason) \(uncertainty)"
+        case let .recommendation(club, target, reason, uncertainty):
+            return "\(club.name) toward \(target). \(reason) \(uncertainty)"
         }
     }
 }
@@ -89,14 +118,19 @@ public struct SimulatedAdviceProvider: AdviceProvider {
               !target.isEmpty else {
             return .clarification(question: "Which target can you see and confirm is clear?", uncertainty: "The landing area is unknown.")
         }
-        let matches = input.carryRanges.filter {
-            (1...500).contains($0.minimumYards) && (1...500).contains($0.maximumYards)
-            && $0.minimumYards <= yards && yards <= $0.maximumYards
+        let matches = input.carryRanges.filter { range in
+            (1...500).contains(range.minimumYards) && (1...500).contains(range.maximumYards)
+            && range.minimumYards <= yards && yards <= range.maximumYards
+            && input.clubs.contains { $0.id == range.clubID }
+        }.sorted { first, second in
+            let firstDelta = abs(first.minimumYards + first.maximumYards - yards * 2)
+            let secondDelta = abs(second.minimumYards + second.maximumYards - yards * 2)
+            return firstDelta == secondDelta ? first.clubID < second.clubID : firstDelta < secondDelta
         }
-        guard let club = matches.first else {
+        guard let best = matches.first, let club = input.clubs.first(where: { $0.id == best.clubID }) else {
             return .clarification(question: "Which club has a measured carry range covering \(yards) yards?", uncertainty: "Your entered carry data has no match.")
         }
-        return .recommendation(clubID: club.clubID, target: target,
+        return .recommendation(club: club, target: target,
                                reason: "Your entered carry range covers \(yards) yards.",
                                uncertainty: "Conditions and misses are unmodeled.")
     }

@@ -7,7 +7,8 @@ The iPhone and companion Watch sources live here. The root PWA remains the deplo
 1. Install Xcode with iOS 17+ and watchOS 10+ platform support and install XcodeGen. From this directory run `xcodegen generate`, then open `Caddie.xcodeproj`.
 2. Build the Caddie scheme first in an iPhone simulator. For pairing, use a paired simulator or an installed iPhone and Watch. Replace the placeholder bundle IDs with owner-managed IDs, set the matching Watch companion ID, and select the same team for both targets.
 3. Start Nevel Meade / Blue or a verified Long Run tee. Enter strokes, optionally enter zero penalties, and tap Save score. Tap Next hole to advance a scored active hole. Force quit, reopen, and tap Resume. Finish a partial round and verify the empty holes and explicit zero in history.
-4. In the active hole enter a confirmed 145-yard carry, fairway lie, a clear target, and an example measured 142–150 yard range for an 8i. Type or record “What club should I hit?” Watch dictation uses the system keyboard. Tap Ask on the device that should play the response. Clear one fact and repeat to trigger a clarification.
+4. Under Bag carry ranges save a measured 142–150 yard range for an 8i. In the active hole enter a confirmed 145-yard carry, fairway lie and a clear target. Type or record “What club should I hit?” Watch dictation uses the system keyboard. Tap Ask on the device that should play the response. Clear one fact and repeat to trigger a clarification.
+5. Finish a round with recorded putting or penalty data, complete the practice drill and log the number of successes. Start another round and check for the previous practice focus. After finishing it, open the new history entry and compare the recorded-hole denominators.
 
 ## Automated checks
 

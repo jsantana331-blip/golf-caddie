@@ -71,6 +71,9 @@ public struct Round: Codable, Equatable, Identifiable {
     public private(set) var activeHole: Int
     public private(set) var results: [Int: HoleResult]
     public fileprivate(set) var completedAt: String?
+    public fileprivate(set) var practicePlan: PracticePlan?
+    public fileprivate(set) var practiceAttempt: PracticeAttempt?
+    public fileprivate(set) var focusFromRoundID: String?
     public var played: Int { results.values.compactMap(\.score).count }
     public var strokes: Int { results.values.compactMap(\.score).reduce(0, +) }
     public var relative: Int {
@@ -118,13 +121,15 @@ public struct Round: Codable, Equatable, Identifiable {
 }
 
 public enum RoundError: LocalizedError {
-    case invalidScorecard, activeRound, noActiveRound, invalidArchive
+    case invalidScorecard, activeRound, noActiveRound, invalidArchive, invalidPracticeAttempt, invalidCarry
     public var errorDescription: String? {
         switch self {
         case .invalidScorecard: return "This scorecard contains an invalid value."
         case .activeRound: return "Finish or resume your active round before starting another."
         case .noActiveRound: return "There is no active round."
         case .invalidArchive: return "This file is not a supported Caddie backup."
+        case .invalidPracticeAttempt: return "Enter a valid result for a saved drill."
+        case .invalidCarry: return "Enter a club and a measured carry range from 1 to 500 yards."
         }
     }
 }
@@ -134,8 +139,26 @@ public struct RoundStore: Codable {
     public private(set) var history: [Round] = []
     // Keep complete source snapshots, including fields outside the native scorecard projection.
     private var importedBackups: [Data] = []
+    private var savedBag: Bag?
+    public var bag: Bag { savedBag ?? Bag() }
 
     public init() {}
+
+    public var latestPracticeRound: Round? {
+        history.first { $0.practicePlan != nil }
+    }
+
+    public mutating func recordCarry(clubName: String, minimum: Int, maximum: Int) throws {
+        var next = bag
+        try next.recordCarry(clubName: clubName, minimum: minimum, maximum: maximum)
+        savedBag = next
+    }
+
+    public mutating func removeClub(_ id: String) {
+        var next = bag
+        next.removeClub(id)
+        savedBag = next
+    }
 
     public static func load(from url: URL) throws -> RoundStore {
         do {
@@ -156,7 +179,8 @@ public struct RoundStore: Codable {
     public mutating func start(_ course: Course, tee: Tee) throws {
         guard active == nil else { throw RoundError.activeRound }
         guard tee.playable != false else { throw RoundError.invalidScorecard }
-        let round = Round(course: course, tee: tee)
+        var round = Round(course: course, tee: tee)
+        round.focusFromRoundID = latestPracticeRound?.id
         try round.validate()
         active = round
     }
@@ -173,8 +197,22 @@ public struct RoundStore: Codable {
     public mutating func finish() throws {
         guard var round = active else { throw RoundError.noActiveRound }
         round.completedAt = ISO8601DateFormatter().string(from: Date())
+        round.practicePlan = PracticePlan.build(for: round)
         history.insert(round, at: 0)
         active = nil
+    }
+
+    public mutating func recordPractice(roundID: String, successes: Int) throws {
+        guard let index = history.firstIndex(where: { $0.id == roundID }),
+              let plan = history[index].practicePlan, (0...plan.repetitions).contains(successes) else {
+            throw RoundError.invalidPracticeAttempt
+        }
+        history[index].practiceAttempt = PracticeAttempt(
+            completedAt: ISO8601DateFormatter().string(from: Date()), successes: successes)
+    }
+
+    public func priorPractice(for round: Round) -> Round? {
+        history.first { $0.id == round.focusFromRoundID && $0.practicePlan != nil }
     }
 }
 
@@ -203,9 +241,12 @@ extension RoundStore {
         var next = self
         var preview = ImportPreview()
         var ids = Set(history.map(\.id) + [active?.id].compactMap { $0 })
-        for round in archive.memory.history {
+        for var round in archive.memory.history {
             try round.validate()
             guard let completion = round.completedAt, !completion.isEmpty else { throw RoundError.invalidArchive }
+            round.practicePlan = nil
+            round.practiceAttempt = nil
+            round.focusFromRoundID = nil
             if ids.insert(round.id).inserted {
                 next.history.append(round)
                 preview.added += 1
@@ -213,9 +254,12 @@ extension RoundStore {
                 preview.duplicates += 1
             }
         }
-        if let round = archive.memory.active {
+        if var round = archive.memory.active {
             try round.validate()
             guard round.completedAt == nil else { throw RoundError.invalidArchive }
+            round.practicePlan = nil
+            round.practiceAttempt = nil
+            round.focusFromRoundID = nil
             if ids.contains(round.id) {
                 preview.duplicates += 1
             } else if next.active != nil {

@@ -53,7 +53,7 @@ final class WatchTurn: NSObject, ObservableObject, WCSessionDelegate {
         cancel()
         reply = text
         if speak {
-            speaker.speak(AVSpeechUtterance(string: text.replacingOccurrences(of: "Simulated advice. ", with: "", options: .anchored)))
+            speaker.speak(AVSpeechUtterance(string: text))
         }
     }
 
