@@ -16,8 +16,9 @@ permissions:
 
 jobs:
   native:
+    name: iPhone and scorecard parity
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -35,7 +36,6 @@ jobs:
           node --test tests/scorecard-backup-browser.test.cjs
           swift test --package-path native
       - name: Build phone and companion for the iPhone simulator
-        id: build
         working-directory: native
         run: |
           xcodegen generate
@@ -45,6 +45,7 @@ jobs:
           test -d DerivedData/Build/Products/Debug-iphonesimulator/Caddie.app/courses
           test -d DerivedData/Build/Products/Debug-iphonesimulator/Caddie.app/PlugIns/CaddieWatch.app
       - name: Exercise native score, resume, advice, and practice
+        timeout-minutes: 13
         working-directory: native
         run: |
           device_id="$(xcrun simctl list devices available -j | python3 -c '
@@ -59,8 +60,24 @@ jobs:
             -destination "platform=iOS Simulator,id=$device_id" -derivedDataPath DerivedData \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/PilotFlow.xcresult" \
             CODE_SIGNING_ALLOWED=NO test
+  paired-watch:
+    name: Watch transport spike
+    runs-on: macos-15
+    timeout-minutes: 19
+    continue-on-error: true
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Generate and build the companion phone app
+        working-directory: native
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project Caddie.xcodeproj -scheme Caddie -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO build
       - name: Spike a request and reply on paired simulators
-        if: always() && steps.build.outcome == 'success'
-        continue-on-error: true
         working-directory: native
         run: bash paired-simulator-test.sh
