@@ -128,6 +128,8 @@ struct WatchCaddie: App {
                 if turn.capability == .restricted {
                     Text("Live advice is off in restricted play.")
                 } else {
+                    Button("Which club?") { turn.send("What club should I hit?") }
+                        .disabled(turn.waiting)
                     TextField("Dictate or type", text: $question)
                     Button(turn.waiting ? "Waiting for iPhone…" : "Ask / Retry") { turn.send(question) }
                         .disabled(turn.waiting || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

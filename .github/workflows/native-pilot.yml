@@ -35,6 +35,7 @@ jobs:
           node --test tests/scorecard-backup-browser.test.cjs
           swift test --package-path native
       - name: Build phone and companion for the iPhone simulator
+        id: build
         working-directory: native
         run: |
           xcodegen generate
@@ -57,3 +58,8 @@ jobs:
             -destination "platform=iOS Simulator,id=$device_id" -derivedDataPath DerivedData \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/PilotFlow.xcresult" \
             CODE_SIGNING_ALLOWED=NO test
+      - name: Spike a request and reply on paired simulators
+        if: always() && steps.build.outcome == 'success'
+        continue-on-error: true
+        working-directory: native
+        run: bash paired-simulator-test.sh

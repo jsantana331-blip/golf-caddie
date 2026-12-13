@@ -56,6 +56,17 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.caddie.pilot.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: Caddie
+  CaddieWatchUITests:
+    type: bundle.ui-testing
+    platform: watchOS
+    sources: [WatchUITests]
+    dependencies:
+      - target: CaddieWatch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.caddie.pilot.watchkitapp.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: CaddieWatch
 schemes:
   Caddie:
     build:
@@ -63,3 +74,9 @@ schemes:
         Caddie: all
     test:
       targets: [CaddieUITests]
+  CaddieWatch:
+    build:
+      targets:
+        CaddieWatch: all
+    test:
+      targets: [CaddieWatchUITests]
