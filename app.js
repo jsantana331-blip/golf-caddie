@@ -145,6 +145,29 @@ function startRound(){
 function showHistory(){
  screenMode='history';historical=false;preview=false;shell(`<header class="journal-heading"><h1>Round history</h1></header><div class="library-list">${memory.history.length?memory.history.map(r=>`<button class="course-choice history-entry" data-history="${esc(r.id)}"><strong>${esc(r.config.course)}</strong><span class="history-score">${r.totals.played?r.totals.score:'—'}<small>${RoundResults.relativeLabel(r.totals)}</small></span><span class="history-meta">${esc(r.config.tee)} tees · <em class="round-badge ${r.status==='partial'?'partial':'complete'}">${r.status==='partial'?'Partial':'Complete'}</em> · ${r.totals.played}/${r.config.holes.length} holes · ${esc(new Date(r.startedAt).toLocaleDateString())}</span></button>`).join(''):'<p class="intro">No saved rounds yet. Finished rounds appear here.</p>'}</div>`);
  document.querySelectorAll('[data-history]').forEach(b=>b.onclick=()=>openHistory(b.dataset.history));
+ if(memory.active||memory.history.length){
+  const download=document.createElement('button');
+  download.className='secondary';
+  download.textContent='Export scorecard backup';
+  download.onclick=exportScorecardBackup;
+  document.querySelector('.library-list').after(download);
+ }
+}
+function exportScorecardBackup(){
+ try{
+  if(!confirm('Export active and saved rounds to Files? This backup can include personal notes and bag data. Keep it somewhere private.'))return;
+  const raw=localStorage.getItem(key);
+  if(locked||!raw)throw Error('No readable scorecards are saved on this device.');
+  const backup=CaddieMemory.exportBackup(JSON.parse(raw));
+  const url=URL.createObjectURL(new Blob([backup],{type:'application/json'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download='caddie-scorecards.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }catch(e){alert(e.message)}
 }
 function openHistory(id){state=memory.history.find(r=>r.id===id);if(!state)return;round=state.config;historical=true;preview=false;screenMode='round';idx=0;render()}
 function finishRound(){
